@@ -1,6 +1,12 @@
 const path = require('path');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 
+/** Databricks Apps (and similar) set DATABRICKS_APP_PORT and expect the process to listen on all interfaces. */
+function devServerPort() {
+  const p = Number(process.env.DATABRICKS_APP_PORT || process.env.PORT);
+  return Number.isFinite(p) && p > 0 ? p : 3000;
+}
+
 module.exports = (env, argv) => {
   const isProduction = argv.mode === 'production';
   
@@ -42,7 +48,9 @@ module.exports = (env, argv) => {
         directory: path.join(__dirname, 'public'),
       },
       compress: true,
-      port: 3000,
+      host: '0.0.0.0',
+      port: devServerPort(),
+      allowedHosts: 'all',
       hot: true,
       historyApiFallback: true,
       headers: {
