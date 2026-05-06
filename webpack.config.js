@@ -1,4 +1,5 @@
 const path = require('path');
+const webpack = require('webpack');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 
 /** Databricks Apps (and similar) set DATABRICKS_APP_PORT and expect the process to listen on all interfaces. */
@@ -42,6 +43,9 @@ module.exports = (env, argv) => {
         template: './public/index.html',
         filename: 'index.html',
       }),
+      new webpack.EnvironmentPlugin({
+        REACT_APP_API_BASE_URL: '',
+      }),
     ],
     devServer: {
       static: {
@@ -55,6 +59,16 @@ module.exports = (env, argv) => {
       historyApiFallback: true,
       headers: {
         'Access-Control-Allow-Origin': '*',
+      },
+      proxy: {
+        '/api': {
+          target: process.env.API_PROXY_TARGET || 'http://127.0.0.1:8000',
+          changeOrigin: true,
+        },
+        '/healthz': {
+          target: process.env.API_PROXY_TARGET || 'http://127.0.0.1:8000',
+          changeOrigin: true,
+        },
       },
     },
     optimization: {

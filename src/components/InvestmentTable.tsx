@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Search, Filter, TrendingUp, MapPin, Users, DollarSign } from 'lucide-react';
 
 // Updated interface to match backend API
@@ -22,149 +22,84 @@ interface CompanyResult {
   description?: string;
 }
 
+const DEFAULT_SEARCH_QUERY = 'Sustainable infrastructure and climate technology companies';
+
+const apiBaseUrl = (): string => {
+  const v =
+    typeof process !== 'undefined' && process.env.REACT_APP_API_BASE_URL
+      ? String(process.env.REACT_APP_API_BASE_URL)
+      : '';
+  return v.replace(/\/$/, '');
+};
+
 const InvestmentTable: React.FC = () => {
   const [companies, setCompanies] = useState<CompanyResult[]>([]);
   const [filteredCompanies, setFilteredCompanies] = useState<CompanyResult[]>([]);
-  const [searchTerm, setSearchTerm] = useState('LLM search "All funding rounds in Europe in the last month"');
+  const [searchQuery, setSearchQuery] = useState(DEFAULT_SEARCH_QUERY);
   const [selectedTheme, setSelectedTheme] = useState('');
   const [selectedSubcategory, setSelectedSubcategory] = useState('');
   const [selectedInvestorRanking, setSelectedInvestorRanking] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // Sample data - replace with API call to your backend
-  const sampleCompanies: CompanyResult[] = [
-    {
-      score: 0.95,
-      company_id: '1',
-      company_name: 'CarbonCapture Inc.',
-      total_equity_raised: 50000000,
-      country: 'Germany',
-      region: 'Europe',
-      preferred_investors: 'Breakthrough Energy, Kleiner Perkins, Y Combinator',
-      theme: 'Carbon Removal',
-      main_category: 'Carbon Removal',
-      subcategory: 'Direct Air Capture',
-      year_founded: 2020,
-      latest_deal_type: 'Series B',
-      keywords: 'carbon capture, climate tech, sustainability',
-      investor_ranking: 'High',
-      description: 'Direct air capture technology for carbon removal at scale, helping companies and countries achieve net-zero emissions through innovative atmospheric CO2 extraction methods.'
-    },
-    {
-      score: 0.92,
-      company_id: '2',
-      company_name: 'SolarGrid Solutions',
-      total_equity_raised: 25000000,
-      country: 'Netherlands',
-      region: 'Europe',
-      preferred_investors: 'Andreessen Horowitz, Union Square Ventures',
-      theme: 'Solar Energy',
-      main_category: 'Solar Energy',
-      subcategory: 'Solar Panels',
-      year_founded: 2021,
-      latest_deal_type: 'Series A',
-      keywords: 'solar energy, renewable, efficiency',
-      investor_ranking: 'Medium',
-      description: 'Next-generation solar panel technology with 40% efficiency, revolutionizing renewable energy generation through advanced photovoltaic materials and innovative manufacturing processes.'
-    },
-    {
-      score: 0.89,
-      company_id: '3',
-      company_name: 'GreenHydrogen Corp',
-      total_equity_raised: 100000000,
-      country: 'Sweden',
-      region: 'Europe',
-      preferred_investors: 'Temasek, BlackRock, Breakthrough Energy',
-      theme: 'Hydrogen',
-      main_category: 'Hydrogen',
-      subcategory: 'Green Hydrogen',
-      year_founded: 2019,
-      latest_deal_type: 'Series C',
-      keywords: 'hydrogen, renewable energy, clean fuel',
-      investor_ranking: 'High',
-      description: 'Green hydrogen production using renewable energy sources, enabling clean fuel alternatives for transportation and industrial applications while reducing carbon emissions.'
-    },
-    {
-      score: 0.87,
-      company_id: '4',
-      company_name: 'EcoBattery Systems',
-      total_equity_raised: 75000000,
-      country: 'France',
-      region: 'Europe',
-      preferred_investors: 'Sequoia Capital, Battery Ventures',
-      theme: 'Battery Technology',
-      main_category: 'Battery Technology',
-      subcategory: 'EV Batteries',
-      year_founded: 2020,
-      latest_deal_type: 'Series B',
-      keywords: 'battery, electric vehicles, sustainability',
-      investor_ranking: 'Medium',
-      description: 'Sustainable battery technology for electric vehicles, developing next-generation energy storage solutions with improved performance, longer lifespan, and reduced environmental impact.'
-    },
-    {
-      score: 0.85,
-      company_id: '5',
-      company_name: 'WindPower Dynamics',
-      total_equity_raised: 150000000,
-      country: 'Denmark',
-      region: 'Europe',
-      preferred_investors: 'Goldman Sachs, TPG Growth',
-      theme: 'Wind Energy',
-      main_category: 'Wind Energy',
-      subcategory: 'Offshore Wind',
-      year_founded: 2018,
-      latest_deal_type: 'Series D',
-      keywords: 'wind energy, offshore, renewable',
-      investor_ranking: 'High',
-      description: 'Advanced wind turbine technology for offshore wind farms, harnessing powerful ocean winds to generate clean, renewable energy at scale for coastal communities.'
-    }
-  ];
-
-  useEffect(() => {
-    // Simulate API call
-    setTimeout(() => {
-      setCompanies(sampleCompanies);
-      setFilteredCompanies(sampleCompanies);
+  const runSearch = useCallback(async (query: string) => {
+    setLoading(true);
+    setError(null);
+    const q = query.trim();
+    if (!q) {
+      setError('Enter a search query');
       setLoading(false);
-    }, 1000);
+      return;
+    }
+    const base = apiBaseUrl();
+    const url = `${base}/api/search`;
+    try {
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: q }),
+      });
+      const text = await r.text();
+      if (!r.ok) {
+        let detail = text;
+        try {
+          const j = JSON.parse(text) as { detail?: string };
+          if (j.detail) detail = j.detail;
+        } catch {
+          /* use raw text */
+        }
+        throw new Error(detail || r.statusText);
+      }
+      const data = JSON.parse(text) as { companies?: CompanyResult[] };
+      const list = data.companies ?? [];
+      setCompanies(list);
+      setFilteredCompanies(list);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Search request failed');
+      setCompanies([]);
+      setFilteredCompanies([]);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    filterCompanies();
-  }, [searchTerm, selectedTheme, selectedSubcategory, selectedInvestorRanking, companies]);
+    void runSearch(DEFAULT_SEARCH_QUERY);
+  }, [runSearch]);
 
-  const filterCompanies = () => {
+  useEffect(() => {
     let filtered = companies;
-
-    if (searchTerm && searchTerm !== 'LLM search "All funding rounds in Europe in the last month"') {
-      filtered = filtered.filter(company =>
-        company.company_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        company.theme?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        company.main_category?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        company.keywords?.toLowerCase().includes(searchTerm.toLowerCase())
-      );
-    }
-
     if (selectedTheme) {
-      filtered = filtered.filter(company =>
-        company.theme === selectedTheme
-      );
+      filtered = filtered.filter(company => company.theme === selectedTheme);
     }
-
     if (selectedSubcategory) {
-      filtered = filtered.filter(company =>
-        company.subcategory === selectedSubcategory
-      );
+      filtered = filtered.filter(company => company.subcategory === selectedSubcategory);
     }
-
     if (selectedInvestorRanking) {
-      filtered = filtered.filter(company =>
-        company.investor_ranking === selectedInvestorRanking
-      );
+      filtered = filtered.filter(company => company.investor_ranking === selectedInvestorRanking);
     }
-
     setFilteredCompanies(filtered);
-  };
+  }, [selectedTheme, selectedSubcategory, selectedInvestorRanking, companies]);
 
   const formatInvestors = (investors: string) => {
     if (!investors) return 'N/A';
@@ -206,7 +141,7 @@ const InvestmentTable: React.FC = () => {
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-green-500 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading built world tech investments...</p>
+          <p className="text-gray-600">Searching the Built World database…</p>
         </div>
       </div>
     );
@@ -237,18 +172,31 @@ const InvestmentTable: React.FC = () => {
       {/* Search and Filters */}
       <div className="max-w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          {error && (
+            <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+              {error}
+            </div>
+          )}
           {/* Main Search Bar */}
-          <div className="mb-6">
-            <div className="relative">
+          <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-stretch">
+            <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
               <input
                 type="text"
-                placeholder="LLM search: All funding rounds in Europe in the last month"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-12 pr-6 py-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent text-base italic text-gray-600"
+                placeholder="Describe your search in natural language"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && void runSearch(searchQuery)}
+                className="w-full pl-12 pr-6 py-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent text-base text-gray-800"
               />
             </div>
+            <button
+              type="button"
+              onClick={() => void runSearch(searchQuery)}
+              className="shrink-0 rounded-lg bg-green-600 px-6 py-4 text-base font-medium text-white hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500"
+            >
+              Search
+            </button>
           </div>
 
           {/* Three Filter Dropdowns */}
@@ -338,8 +286,11 @@ const InvestmentTable: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {filteredCompanies.map((company) => (
-                  <tr key={company.company_id || `company-${Math.random()}`} className="hover:bg-gray-50">
+                {filteredCompanies.map((company, idx) => (
+                  <tr
+                    key={company.company_id ? String(company.company_id) : `row-${idx}`}
+                    className="hover:bg-gray-50"
+                  >
                     <td className="px-4 py-4">
                       <div>
                         <div className="text-sm font-medium text-gray-900 break-words">{company.company_name || 'N/A'}</div>
